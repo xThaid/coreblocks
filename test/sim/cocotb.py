@@ -1,4 +1,3 @@
-from decimal import Decimal
 import inspect
 import re
 import os
@@ -16,7 +15,7 @@ import logging
 import cocotb
 import cocotb.logging
 from cocotb.clock import Clock
-from cocotb.triggers import Timer, SimTimeoutError
+from cocotb.triggers import ReadOnly, SimTimeoutError
 from cocotb.handle import LogicObject, LogicArrayObject
 from cocotb.triggers import Event, with_timeout
 from cocotb.utils import get_sim_time
@@ -189,6 +188,7 @@ class CocotbSimulation(SimulationBackend):
             method_handles[method_id] = run_val
 
         while True:
+            await ReadOnly()
             samples = ProfileSamples()
 
             for transaction_id, (req, runnable, grant) in transaction_handles.items():
@@ -218,6 +218,7 @@ class CocotbSimulation(SimulationBackend):
         cycle = 0
 
         while True:
+            await ReadOnly()
             sampler.sample(cycle, evlog)
             cycle += 1
             await clock.falling_edge
@@ -237,6 +238,7 @@ class CocotbSimulation(SimulationBackend):
         ]
 
         while True:
+            await ReadOnly()
             for rec, trigger_handle, field_handles, logger in logs:
                 if not trigger_handle.value:
                     continue
@@ -266,8 +268,11 @@ class CocotbSimulation(SimulationBackend):
 
         start_time = get_sim_time("ns")
 
+        # Release the reset on a falling edge: released together with a rising
+        # edge, the first cycle would be registered without being sampled.
         self.dut.rst.value = 1
-        await Timer(Decimal(1), "ns")
+        await self.dut.clk.rising_edge
+        await self.dut.clk.falling_edge
         self.dut.rst.value = 0
 
         memory = CoreMemoryEmulation(mem_model)
